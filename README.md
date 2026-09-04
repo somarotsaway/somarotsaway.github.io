@@ -1,1 +1,0 @@
-# somarotsaway.github.io

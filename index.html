@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Health Scaling</title>
-<meta name="claude:search" content="Interactive line chart of Deadlock hero health from starting health to level 35. Pick heroes from a searchable list to compare how health grows with each level. Looks like a clean dashboard with a large line chart and clickable hero chips.">
+<title>Deadlock Scaling Charts</title>
+<meta name="claude:search" content="Interactive line charts of Deadlock hero health and bullet damage per second from level 0 to level 35. A switch changes between the health chart and the bullet DPS chart, and hovering the DPS chart shows the worked calculation. Clean dashboard look with clickable hero chips.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
 :root{--bg:#f7f6f3;--card:#fff;--text:#1d1d1b;--muted:#6b6a65;--border:#dcdad3;--chip:#efede8;--grid:rgba(0,0,0,.08);
@@ -15,70 +15,128 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.45}
 main{max-width:1100px;margin:0 auto;padding:20px 16px 40px}
 h1{font-size:1.5rem;margin:0 0 4px}
-p.sub{margin:0 0 16px;color:var(--muted);font-size:.95rem}
+p.sub{margin:0 0 14px;color:var(--muted);font-size:.95rem}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:14px}
+.seg button{border:0;border-radius:0;background:var(--card);padding:8px 16px}
+.seg button+button{border-left:1px solid var(--border)}
+.seg button.active{background:var(--text);color:var(--bg)}
 .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px}
 .chartbox{position:relative;height:min(62vh,520px)}
-.controls{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 10px}
-input[type=search]{flex:1 1 200px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:.95rem}
+.calc{margin-top:12px;font-size:.95rem}
+.calc .formula{color:var(--muted);font-size:.85rem;margin-bottom:6px}
+.calc .title{font-weight:600;margin-bottom:4px}
+.calc .line{font-variant-numeric:tabular-nums;overflow-x:auto;white-space:nowrap}
+.calc .note{color:var(--muted);font-size:.82rem;margin-top:6px}
+.controls{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin:16px 0 10px}
 button{padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer;font-size:.9rem}
 button:hover{background:var(--chip)}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
+.seg button.active:hover{background:var(--text)}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:var(--chip);color:var(--muted);cursor:pointer;font-size:.85rem;user-select:none}
+.stats{margin-top:12px;min-height:3.8em;text-align:center;font-variant-numeric:tabular-nums}
+.stats .title{font-weight:600;margin-bottom:2px}
 .chip .dot{width:10px;height:10px;border-radius:50%;background:var(--c);opacity:.35}
 .chip.on{color:var(--text);border-color:var(--c);background:var(--card)}
 .chip.on .dot{opacity:1}
-.chip small{color:var(--muted)}
-.note{color:var(--muted);font-size:.8rem;margin-top:10px}
 </style>
 </head>
 <body>
 <main>
-  <h1>Health Scaling</h1>
-  <p class="sub">Click a hero to show or hide their line.</p>
-  <div class="card"><div class="chartbox"><canvas id="chart"></canvas></div></div>
+  <h1 id="title"></h1>
+  <p class="sub" id="sub"></p>
+  <div class="seg" role="group" aria-label="Chart">
+    <button id="v-health">Health</button>
+    <button id="v-dps">Bullet DPS</button>
+    <button id="v-express">Express Shot</button>
+  </div>
+  <div class="card">
+    <div class="chartbox"><canvas id="chart"></canvas></div>
+    <div class="calc" id="calc" hidden></div>
+  </div>
   <div class="controls">
     <button id="all">Select all</button>
     <button id="none">Clear</button>
   </div>
   <div class="chips" id="chips"></div>
+  <div class="stats" id="stats"></div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
 const MAX_LEVEL = 35;
-// [name, starting health, health scaling]
-const HEROES = [
-["Infernus",785,41],["Seven",695,43],["Vindicta",715,30],["Lady Geist",830,54],["Abrams",760,51],["Wraith",695,37],
-["Mcginnis",740,54],["Paradox",695,48],["Dynamo",830,64],["Kelvin",830,63],["Haze",695,35],["Holliday",740,45],
-["Bebop",830,55],["Calico",695,39],["Grey Talon",740,40],["Mo Krill",880,68],["Shiv",785,48],["Ivy",715,44],
-["Warden",765,67],["Yamato",695,47],["Lash",740,52],["Viscous",740,47],["Pocket",740,38],["Mirage",695,47],
-["Vyper",740,37],["Sinclair",695,40],["Mina",630,29],["Drifter",715,43],["Priest",775,45],["Victor",760,36],
-["Paige",650,33],["Doorman",715,44],["Billy",775,55],["Necro",695,37],["Fencer",730,47],["Deadpack",695,41],
-["Familiar",650,30],["Werewolf",785,33],["Unicorn",655,35],["Ratking",760,52],["Solomon",740,42],["Violet",675,36],
-["Nurse",695,34],["Baba",740,47]
-];
+// [name, base health, health scaling, base bullet damage, bullet damage scaling, pellets, fire rate, burst gap]
+const HEROES = [["Infernus", 785, 41, 5.72, 0.092, 1, 9.52, 0.0], ["Seven", 695, 43, 11.23, 0.252, 1, 5.83, 0.084], ["Vindicta", 715, 30, 12.33, 0.495, 1, 4.33, 0.0], ["Lady Geist", 830, 54, 20.7, 1.05, 1, 2.12, 0.0], ["Abrams", 760, 51, 3.78, 0.105, 9, 1.59, 0.0], ["Wraith", 695, 37, 5.64, 0.14, 1, 10.58, 0.0], ["McGinnis", 740, 54, 6.32, 0.18, 1, 4.76, 0.0], ["Paradox", 695, 48, 7.07, 0.273, 1, 7.56, 0.0735], ["Dynamo", 830, 64, 13.1, 0.525, 1, 3.81, 0.0], ["Kelvin", 830, 63, 18.6, 0.439, 1, 3.81, 0.0], ["Haze", 695, 35, 5.26, 0.143, 1, 9.52, 0.0], ["Holliday", 740, 45, 19.7, 1.05, 1, 2.12, 0.0], ["Bebop", 830, 55, 5.18, 0.121, 1, 11.9, 0.0], ["Calico", 695, 39, 1.91, 0.045, 9, 4.76, 0.0], ["Grey Talon", 740, 40, 24.45, 0.893, 1, 1.67, 0.0], ["Mo & Krill", 880, 68, 2.93, 0.0925, 4, 5.29, 0.0], ["Shiv", 785, 48, 4.99, 0.173, 6, 1.81, 0.0], ["Ivy", 715, 44, 4.63, 0.084, 1, 13.61, 0.0], ["Warden", 765, 67, 17.34, 0.25, 1, 3.81, 0.0], ["Yamato", 695, 47, 5.52, 0.162, 5, 2.38, 0.0], ["Lash", 740, 52, 8.8, 0.326, 1, 5.83, 0.084], ["Viscous", 740, 47, 10.75, 0.378, 1, 4.76, 0.0], ["Pocket", 740, 38, 4.45, 0.147, 7, 1.9, 0.0], ["Mirage", 695, 47, 15.39, 0.315, 1, 2.72, 0.0], ["Vyper", 740, 37, 6.58, 0.187, 1, 14.29, 0.0], ["Sinclair", 695, 40, 17.16, 0.578, 1, 2.72, 0.105], ["Mina", 630, 29, 7.6, 0.289, 1, 3.97, 0.0], ["Drifter", 715, 43, 20.9, 0.515, 1, 2.27, 0.0], ["Venator", 775, 45, 8.0, 0.27, 1, 7.94, 0.0], ["Victor", 760, 36, 12.48, 0.273, 1, 5.05, 0.0], ["Paige", 650, 33, 33.28, 0.641, 1, 1.67, 0.1], ["The Doorman", 715, 44, 24.96, 1.313, 1, 1.47, 0.05], ["Billy", 775, 55, 6.55, 0.133, 1, 11.76, 0.0], ["Graves", 695, 37, 3.74, 0.055, 1, 9.3, 0.0], ["Apollo", 730, 47, 19.24, 0.866, 1, 2.63, 0.0], ["Deadman Danny", 695, 41, 15.6, 0.441, 1, 4.0, 0.0], ["Rem", 650, 30, 16.64, 0.357, 1, 3.85, 0.0], ["Silver", 785, 33, 5.3, 0.123, 7, 1.18, 0.0], ["Celeste", 655, 35, 18.72, 0.861, 1, 1.72, 0.0], ["Rat King", 760, 52, 5.8, 0.151, 2, 3.33, 0.1], ["Solomon", 740, 42, 26.0, 0.42, 1, 1.74, 0.075], ["Violet", 675, 36, 31.2, 0.578, 1, 1.54, 0.0], ["Nurse Harrow", 695, 34, 15.02, 0.39308, 1, 2.63, 0.0], ["Baba", 740, 47, 9.15, 0.431, 1, 3.23, 0.0]];
+const COLORS = {"Infernus": "255,70,45", "Seven": "237,149,60", "Vindicta": "156,205,236", "Lady Geist": "9,137,89", "Abrams": "32,146,174", "Wraith": "148,77,120", "McGinnis": "70,104,155", "Paradox": "152,57,82", "Dynamo": "207,185,69", "Kelvin": "116,171,188", "Haze": "172,97,51", "Holliday": "142,76,49", "Bebop": "159,71,52", "Calico": "98,15,214", "Grey Talon": "94,176,131", "Mo & Krill": "104,75,133", "Shiv": "164,60,135", "Ivy": "179,115,217", "Warden": "85,97,120", "Yamato": "110,144,128", "Lash": "66,75,86", "Viscous": "136,195,99", "Pocket": "84,95,149", "Mirage": "132,103,60", "Vyper": "179,115,217", "Sinclair": "237,149,60", "Mina": "152,57,82", "Drifter": "164,60,135", "Venator": "85,97,120", "Victor": "85,97,120", "Paige": "156,205,236", "The Doorman": "156,205,236", "Billy": "164,60,135", "Graves": "152,57,82", "Apollo": "255,51,51", "Deadman Danny": "152,57,82", "Rem": "152,57,82", "Silver": "156,205,236", "Celeste": "152,57,82", "Rat King": "104,75,133", "Solomon": "156,205,236", "Violet": "156,205,236", "Nurse Harrow": "156,205,236", "Baba": "70,104,155"};
 HEROES.sort((a, b) => a[0].localeCompare(b[0]));
 const levels = Array.from({length: MAX_LEVEL + 1}, (_, i) => i);
-const maxHp = h => h[1] + h[2] * MAX_LEVEL;
-const color = i => `hsl(${Math.round(i * 137.5) % 360} 70% 50%)`;
-const state = new Set(["Mo Krill","Warden","Infernus","Haze","Mina"]);
+const color = i => `rgb(${COLORS[HEROES[i][0]]})`;
+const f = (n, d = 2) => (+n.toFixed(d)).toString();
+const hpAt = (h, l) => h[1] + h[2] * l;
+const dmgAt = (h, l) => h[3] + h[4] * l;
+const dpsAt = (h, l) => dmgAt(h, l) * h[5] * h[6];
+const expMult = l => 2.25 + 0.02 * l;
+const expAt = (h, l) => dmgAt(h, l) * h[5] * expMult(l);
+
+const VIEWS = {
+  health: {title: "Health Scaling", sub: "Click a hero to show or hide their line.", yTitle: "Health", min: 500, max: 3500, at: hpAt, dec: 0,
+           sel: new Set(["Mo & Krill","Warden","Infernus","Haze","Mina"])},
+  dps:    {title: "Bullet DPS Scaling", sub: "Click a hero to show or hide their line. Hover the chart to see the calculation.", yTitle: "Bullet DPS", min: 20, max: 200, at: dpsAt, dec: 1,
+           sel: new Set(["Drifter","Vyper","Infernus","Paige","Abrams"])},
+  express: {title: "Express Shot Damage", sub: "Click a hero to show or hide their line. Hover the chart to see the calculation.", yTitle: "Express shot damage", min: 0, max: 250, at: expAt, dec: 1,
+           sel: new Set(["The Doorman","Lady Geist","Paige","Infernus","Vyper"])}
+};
+let view = "health";
+
+// Calculation panel (DPS view)
+const calcEl = document.getElementById("calc");
+const FORMULA = `<div class="formula">DPS = (base bullet damage + bullet damage scaling × level) × pellets × fire rate</div>`;
+const FORMULA_EXP = `<div class="formula">Express shot damage = (bullet damage × pellets) × (2.25 + 0.02 × level)</div>`;
+function calcIdle() { calcEl.innerHTML = (view === "express" ? FORMULA_EXP : FORMULA) + `<div class="line">Hover a line to see its calculation.</div>`; }
+function showExpress(di, l) {
+  const h = HEROES[di], d = dmgAt(h, l), m = expMult(l);
+  calcEl.innerHTML = FORMULA_EXP +
+    `<div class="title" style="color:${color(di)}">${h[0]} · Level ${l}</div>` +
+    `<div class="line">Bullet damage = ${f(h[3])} + ${f(h[4], 4)} × ${l} = <b>${f(d)}</b></div>` +
+    `<div class="line">Multiplier = 2.25 + 0.02 × ${l} = <b>${f(m)}</b></div>` +
+    `<div class="line">Express shot = (${f(d)} × ${h[5]} pellet${h[5] > 1 ? "s" : ""}) × ${f(m)} = <b>${f(expAt(h, l), 1)}</b></div>`;
+}
+function showCalc(di, l) {
+  if (view === "express") return showExpress(di, l);
+  const h = HEROES[di], d = dmgAt(h, l);
+  let s = FORMULA +
+    `<div class="title" style="color:${color(di)}">${h[0]} · Level ${l}</div>` +
+    `<div class="line">Bullet damage = ${f(h[3])} + ${f(h[4], 4)} × ${l} = <b>${f(d)}</b></div>` +
+    `<div class="line">DPS = ${f(d)} × ${h[5]} pellet${h[5] > 1 ? "s" : ""} × ${f(h[6])} fire rate = <b>${f(dpsAt(h, l))}</b></div>`;
+  if (h[7] > 0) s += `<div class="note">Fire rate includes the burst gap (${f(h[7], 4)}s).</div>`;
+  calcEl.innerHTML = s;
+}
 
 const datasets = HEROES.map((h, i) => ({
-  label: h[0], hidden: !state.has(h[0]), borderColor: color(i), backgroundColor: color(i),
-  data: levels.map(l => h[1] + h[2] * l), borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0
+  label: h[0], hidden: true, borderColor: color(i), backgroundColor: color(i),
+  data: [], borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0
 }));
 
 let chart;
 try {
+  Chart.Interaction.modes.nearby = (chart, e, options, useFinalPosition) => {
+    const items = Chart.Interaction.modes.index(chart, e, {...options, intersect: false}, useFinalPosition);
+    return items.sort((a, b) => Math.abs(a.element.y - e.y) - Math.abs(b.element.y - e.y)).slice(0, 30);
+  };
   const cs = getComputedStyle(document.documentElement);
   chart = new Chart(document.getElementById("chart"), {
     type: "line",
     data: {labels: levels, datasets},
     options: {
       responsive: true, maintainAspectRatio: false, animation: false,
-      interaction: {mode: "nearest", axis: "x", intersect: false},
+      interaction: {mode: "nearby", intersect: false},
+      onHover: (e, _, c) => {
+        if (view === "health") return;
+        const hit = c.getElementsAtEventForMode(e, "nearest", {intersect: false, axis: "xy"}, false)[0];
+        if (hit) showCalc(hit.datasetIndex, hit.index);
+      },
       plugins: {
         legend: {display: false},
-        tooltip: {itemSort: (a, b) => b.parsed.y - a.parsed.y, callbacks: {title: c => "Level " + c[0].label}}
+        tooltip: {itemSort: (a, b) => b.parsed.y - a.parsed.y,
+                  callbacks: {title: c => "Level " + c[0].label, label: c => c.dataset.label + ": " + f(c.parsed.y, VIEWS[view].dec)}}
       },
       scales: {
         x: {title: {display: true, text: "Level"}, grid: {color: cs.getPropertyValue("--grid")}},
@@ -93,24 +151,74 @@ try {
 const chipsEl = document.getElementById("chips");
 const chipEls = HEROES.map((h, i) => {
   const el = document.createElement("span");
-  el.className = "chip" + (state.has(h[0]) ? " on" : "");
+  el.className = "chip";
   el.style.setProperty("--c", color(i));
-  el.innerHTML = `<span class="dot"></span>${h[0]}`;
-  el.onclick = () => toggle(i);
+  el.innerHTML = `<span class="dot"></span>`;
+  el.appendChild(document.createTextNode(h[0]));
+  el.onclick = () => { toggle(i); highlight(i); };
+  el.onmouseenter = () => highlight(i);
+  el.onmouseleave = () => highlight(null);
   chipsEl.appendChild(el);
   return el;
 });
 
+// Thicken one hero's line and fade the rest (null clears the highlight)
+function highlight(i) {
+  if (!chart) return;
+  chart.data.datasets.forEach((ds, j) => {
+    const base = color(j);
+    ds.borderWidth = j === i ? 5 : 2;
+    ds.order = j === i ? -1 : 0;
+    ds.hidden = j === i ? false : !VIEWS[view].sel.has(HEROES[j][0]);
+    ds.borderColor = (i === null || j === i) ? base : base.replace("rgb(", "rgba(").replace(")", ",0.15)");
+  });
+  showMax(i);
+  chart.update();
+}
+// Max level (35) stats for the hovered hero, whether or not they are selected
+function showMax(i) {
+  const el = document.getElementById("stats");
+  if (i === null) { el.innerHTML = ""; return; }
+  const h = HEROES[i], L = MAX_LEVEL;
+  el.innerHTML = `<div class="title" style="color:${color(i)}">${h[0]} · Level ${L}</div>` +
+    `<div>Health <b>${hpAt(h, L)}</b> · Bullet damage <b>${f(dmgAt(h, L))}</b> · Bullet DPS <b>${f(dpsAt(h, L), 1)}</b> · Express shot <b>${f(expAt(h, L), 1)}</b></div>`;
+}
 function setVisible(i, on) {
-  on ? state.add(HEROES[i][0]) : state.delete(HEROES[i][0]);
+  const sel = VIEWS[view].sel;
+  on ? sel.add(HEROES[i][0]) : sel.delete(HEROES[i][0]);
   chipEls[i].classList.toggle("on", on);
   if (chart) chart.data.datasets[i].hidden = !on;
 }
-function toggle(i) { setVisible(i, !state.has(HEROES[i][0])); if (chart) chart.update(); }
-function setAll(fn) { HEROES.forEach((h, i) => setVisible(i, fn(h, i))); if (chart) chart.update(); }
+function toggle(i) { setVisible(i, !VIEWS[view].sel.has(HEROES[i][0])); if (chart) chart.update(); }
+function setAll(on) { HEROES.forEach((h, i) => setVisible(i, on)); if (chart) chart.update(); }
+document.getElementById("all").onclick = () => setAll(true);
+document.getElementById("none").onclick = () => setAll(false);
 
-document.getElementById("all").onclick = () => setAll(() => true);
-document.getElementById("none").onclick = () => setAll(() => false);
+function setView(v) {
+  view = v;
+  const V = VIEWS[v];
+  document.getElementById("title").textContent = V.title;
+  document.getElementById("sub").textContent = V.sub;
+  document.getElementById("v-health").classList.toggle("active", v === "health");
+  document.getElementById("v-dps").classList.toggle("active", v === "dps");
+  document.getElementById("v-express").classList.toggle("active", v === "express");
+  document.title = V.title;
+  calcEl.hidden = v === "health";
+  if (v !== "health") calcIdle();
+  HEROES.forEach((h, i) => chipEls[i].classList.toggle("on", V.sel.has(h[0])));
+  if (!chart) return;
+  chart.data.datasets.forEach((ds, i) => {
+    ds.data = levels.map(l => V.at(HEROES[i], l));
+    ds.hidden = !V.sel.has(HEROES[i][0]);
+  });
+  const y = chart.options.scales.y;
+  y.min = V.min; y.max = V.max; y.title.text = V.yTitle;
+  chart.update();
+}
+document.getElementById("v-health").onclick = () => setView("health");
+document.getElementById("v-dps").onclick = () => setView("dps");
+document.getElementById("v-express").onclick = () => setView("express");
+setView("health");
 </script>
 </body>
 </html>

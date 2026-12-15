@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Health Scaling</title>
+<meta name="claude:search" content="Interactive line chart of Deadlock hero health from starting health to level 35. Pick heroes from a searchable list to compare how health grows with each level. Looks like a clean dashboard with a large line chart and clickable hero chips.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f7f6f3;--card:#fff;--text:#1d1d1b;--muted:#6b6a65;--border:#dcdad3;--chip:#efede8;--grid:rgba(0,0,0,.08);
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161615;--card:#201f1e;--text:#ecebe6;--muted:#9a988f;--border:#383733;--chip:#2c2b28;--grid:rgba(255,255,255,.09)}}
+:root[data-theme="dark"]{--bg:#161615;--card:#201f1e;--text:#ecebe6;--muted:#9a988f;--border:#383733;--chip:#2c2b28;--grid:rgba(255,255,255,.09)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.45}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.5rem;margin:0 0 4px}
+p.sub{margin:0 0 16px;color:var(--muted);font-size:.95rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px}
+.chartbox{position:relative;height:min(62vh,520px)}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 10px}
+input[type=search]{flex:1 1 200px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);font-size:.95rem}
+button{padding:8px 12px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer;font-size:.9rem}
+button:hover{background:var(--chip)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:var(--chip);color:var(--muted);cursor:pointer;font-size:.85rem;user-select:none}
+.chip .dot{width:10px;height:10px;border-radius:50%;background:var(--c);opacity:.35}
+.chip.on{color:var(--text);border-color:var(--c);background:var(--card)}
+.chip.on .dot{opacity:1}
+.chip small{color:var(--muted)}
+.note{color:var(--muted);font-size:.8rem;margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Health Scaling</h1>
+  <p class="sub">Click a hero to show or hide their line.</p>
+  <div class="card"><div class="chartbox"><canvas id="chart"></canvas></div></div>
+  <div class="controls">
+    <button id="all">Select all</button>
+    <button id="none">Clear</button>
+  </div>
+  <div class="chips" id="chips"></div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+const MAX_LEVEL = 35;
+// [name, starting health, health scaling]
+const HEROES = [
+["Infernus",785,41],["Seven",695,43],["Vindicta",715,30],["Lady Geist",830,54],["Abrams",760,51],["Wraith",695,37],
+["Mcginnis",740,54],["Paradox",695,48],["Dynamo",830,64],["Kelvin",830,63],["Haze",695,35],["Holliday",740,45],
+["Bebop",830,55],["Calico",695,39],["Grey Talon",740,40],["Mo Krill",880,68],["Shiv",785,48],["Ivy",715,44],
+["Warden",765,67],["Yamato",695,47],["Lash",740,52],["Viscous",740,47],["Pocket",740,38],["Mirage",695,47],
+["Vyper",740,37],["Sinclair",695,40],["Mina",630,29],["Drifter",715,43],["Priest",775,45],["Victor",760,36],
+["Paige",650,33],["Doorman",715,44],["Billy",775,55],["Necro",695,37],["Fencer",730,47],["Deadpack",695,41],
+["Familiar",650,30],["Werewolf",785,33],["Unicorn",655,35],["Ratking",760,52],["Solomon",740,42],["Violet",675,36],
+["Nurse",695,34],["Baba",740,47]
+];
+HEROES.sort((a, b) => a[0].localeCompare(b[0]));
+const levels = Array.from({length: MAX_LEVEL + 1}, (_, i) => i);
+const maxHp = h => h[1] + h[2] * MAX_LEVEL;
+const color = i => `hsl(${Math.round(i * 137.5) % 360} 70% 50%)`;
+const state = new Set(["Mo Krill","Warden","Infernus","Haze","Mina"]);
+
+const datasets = HEROES.map((h, i) => ({
+  label: h[0], hidden: !state.has(h[0]), borderColor: color(i), backgroundColor: color(i),
+  data: levels.map(l => h[1] + h[2] * l), borderWidth: 2, pointRadius: 0, pointHoverRadius: 4, tension: 0
+}));
+
+let chart;
+try {
+  const cs = getComputedStyle(document.documentElement);
+  chart = new Chart(document.getElementById("chart"), {
+    type: "line",
+    data: {labels: levels, datasets},
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: {mode: "nearest", axis: "x", intersect: false},
+      plugins: {
+        legend: {display: false},
+        tooltip: {itemSort: (a, b) => b.parsed.y - a.parsed.y, callbacks: {title: c => "Level " + c[0].label}}
+      },
+      scales: {
+        x: {title: {display: true, text: "Level"}, grid: {color: cs.getPropertyValue("--grid")}},
+        y: {min: 500, max: 3500, title: {display: true, text: "Health"}, grid: {color: cs.getPropertyValue("--grid")}}
+      }
+    }
+  });
+} catch (e) {
+  document.querySelector(".chartbox").textContent = "The chart library failed to load.";
+}
+
+const chipsEl = document.getElementById("chips");
+const chipEls = HEROES.map((h, i) => {
+  const el = document.createElement("span");
+  el.className = "chip" + (state.has(h[0]) ? " on" : "");
+  el.style.setProperty("--c", color(i));
+  el.innerHTML = `<span class="dot"></span>${h[0]}`;
+  el.onclick = () => toggle(i);
+  chipsEl.appendChild(el);
+  return el;
+});
+
+function setVisible(i, on) {
+  on ? state.add(HEROES[i][0]) : state.delete(HEROES[i][0]);
+  chipEls[i].classList.toggle("on", on);
+  if (chart) chart.data.datasets[i].hidden = !on;
+}
+function toggle(i) { setVisible(i, !state.has(HEROES[i][0])); if (chart) chart.update(); }
+function setAll(fn) { HEROES.forEach((h, i) => setVisible(i, fn(h, i))); if (chart) chart.update(); }
+
+document.getElementById("all").onclick = () => setAll(() => true);
+document.getElementById("none").onclick = () => setAll(() => false);
+</script>
+</body>
+</html>
